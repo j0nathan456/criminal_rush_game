@@ -52,7 +52,7 @@ export const HOW_TO_PLAY: RuleSection[] = [
       'Play Evidence cards from your hand into matching empty slots.',
       'Some cards cover two categories — you choose which slot when you play it.',
       'Fill all four slots, then spend an action to Expose a Criminal and score a VP.',
-      'Criminals can instead "burn" an Evidence card they draw to draw 2 new cards.',
+      'Criminals can instead "burn" an Evidence card they draw to draw 2 new cards — once per turn.',
     ],
   },
   {

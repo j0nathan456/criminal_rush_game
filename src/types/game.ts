@@ -29,6 +29,8 @@ export interface Player {
   hasAttacked?: boolean;
   /** Radio perk: the once-per-turn cheaper trade has been used. */
   hasUsedRadio?: boolean;
+  /** Criminals: burning an Evidence card is limited to once per turn. */
+  hasBurnedEvidence?: boolean;
   /** Ids of perks whose Action has been used this turn (each is once-per-turn). */
   usedPerkIds?: string[];
   /** Vitamin tracker stage (0–4): advances each start of turn for its reward. */

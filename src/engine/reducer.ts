@@ -879,7 +879,13 @@ function cashInEvidence(state: GameState, idx: number, player: Player, cardId: s
  * which the card text grants at no extra cost.
  */
 function burnEvidence(state: GameState, idx: number, player: Player, cardId: string, opts: { free?: boolean } = {}): GameState {
-  if (!opts.free && player.actionsRemaining < 1) return log(state, `${player.name} has no actions left.`);
+  // The once-per-turn cap only limits the normal, action-costing burn — Gain
+  // Influence's free burn offer is a bonus on top of it, available even if the
+  // normal burn was already used (and doesn't itself count against it).
+  if (!opts.free) {
+    if (player.hasBurnedEvidence) return log(state, `${player.name} has already burned Evidence this turn.`);
+    if (player.actionsRemaining < 1) return log(state, `${player.name} has no actions left.`);
+  }
   const card = player.hand.find((c) => c.id === cardId);
   if (!card || card.type !== 'EVIDENCE') return log(state, 'That card is not evidence.');
 
@@ -887,6 +893,7 @@ function burnEvidence(state: GameState, idx: number, player: Player, cardId: str
     ...p,
     hand: p.hand.filter((c) => c.id !== cardId),
     actionsRemaining: opts.free ? p.actionsRemaining : p.actionsRemaining - 1,
+    hasBurnedEvidence: opts.free ? p.hasBurnedEvidence : true,
   }));
   s = { ...s, discardPile: [...s.discardPile, card] };
   s = gameReducerDraw(s);
@@ -2330,6 +2337,7 @@ function endTurn(state: GameState, idx: number): GameState {
     hasUsedRoleAbility: false,
     hasAttacked: false,
     hasUsedRadio: false,
+    hasBurnedEvidence: false,
     usedPerkIds: [],
     isInjured: p.team === 'CIVILIAN' ? false : p.isInjured,
   }));
