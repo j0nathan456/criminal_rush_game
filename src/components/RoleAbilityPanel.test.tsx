@@ -78,6 +78,49 @@ describe('<RoleAbilityPanel />', () => {
     });
   });
 
+  it("Forger: category options are limited to the selected card's own evidence categories", () => {
+    const onSubmit = vi.fn();
+    const locationGridCard: ActionCard = { id: 'gl', name: 'Alley', description: '', type: 'EVIDENCE', evidenceCategories: ['LOCATION'] };
+    const meansGridCard: ActionCard = { id: 'gm', name: 'Knife', description: '', type: 'EVIDENCE', evidenceCategories: ['MEANS'] };
+    const timeGridCard: ActionCard = { id: 'gt', name: 'Midnight', description: '', type: 'EVIDENCE', evidenceCategories: ['TIME'] };
+    // A single-category hand card (College Campus — Location only) and a wild
+    // hand card (Forensic Files — covers Time/Means/Location/Motive).
+    const singleCategory: ActionCard = { id: 'e1', name: 'College Campus', description: '', type: 'EVIDENCE', evidenceCategories: ['LOCATION'] };
+    const wild: ActionCard = { id: 'e2', name: 'Forensic Files', description: '', type: 'EVIDENCE', evidenceCategories: ['TIME', 'MEANS', 'LOCATION', 'MOTIVE'] };
+    const s = stateWith(
+      [mkPlayer({ id: 'p0', name: 'Faker', role: role('forger', 'Forger', 'CRIMINAL'), hand: [singleCategory, wild] })],
+      {
+        evidenceGrid: {
+          ...emptyGameState().evidenceGrid,
+          LOCATION: { cards: [locationGridCard] },
+          MEANS: { cards: [meansGridCard] },
+          TIME: { cards: [timeGridCard] },
+        },
+      },
+    );
+    render(<RoleAbilityPanel state={s} viewerIndex={0} onSubmit={onSubmit} onCancel={() => {}} />);
+
+    // Selecting College Campus (Location-only) only offers Location, even
+    // though Means and Time are also filled in the grid.
+    fireEvent.click(screen.getByText('College Campus'));
+    expect(screen.getByText('Location')).toBeInTheDocument();
+    expect(screen.queryByText('Means')).not.toBeInTheDocument();
+    expect(screen.queryByText('Time')).not.toBeInTheDocument();
+
+    // Switching to the wild card (Forensic Files) offers every filled
+    // category it covers.
+    fireEvent.click(screen.getByText('Forensic Files'));
+    expect(screen.getByText('Location')).toBeInTheDocument();
+    expect(screen.getByText('Means')).toBeInTheDocument();
+    expect(screen.getByText('Time')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Means'));
+    fireEvent.click(screen.getByText('Use ability'));
+    expect(onSubmit).toHaveBeenCalledWith({
+      targetId: undefined, cardId: 'e2', category: 'MEANS', gridCardId: undefined, mode: undefined,
+    });
+  });
+
   it('Robber: only the steal option the target actually qualifies for shows up', () => {
     const onSubmit = vi.fn();
     const money2 = (id: string): ActionCard => ({ id, name: `M-${id}`, description: '', type: 'MONEY', value: 1 });

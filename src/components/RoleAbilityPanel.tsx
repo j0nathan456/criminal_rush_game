@@ -199,18 +199,37 @@ export function RoleAbilityPanel({
       canSubmit = !!targetId;
       break;
     case 'forger': {
-      const filled = EVIDENCE_ORDER.filter((c) => state.evidenceGrid[c].cards.length > 0);
+      // Only categories the chosen hand card actually covers — and that are
+      // filled in the grid — are a legal discard target (rulebook: "same
+      // category"). A wild card like Forensic Files covers every category, so
+      // it still offers every filled slot; a single-category card like
+      // College Campus only ever offers Location.
+      const selectedCard = ownEvidence.find((c) => c.id === cardId);
+      const eligibleCategories = selectedCard?.evidenceCategories ?? [];
+      const filled = EVIDENCE_ORDER.filter(
+        (c) => state.evidenceGrid[c].cards.length > 0 && eligibleCategories.includes(c),
+      );
       const slotCards = category ? state.evidenceGrid[category].cards : [];
       body = (
         <>
           <p>Discard an Evidence card to clear a matching grid slot:</p>
-          {cardRow(ownEvidence)}
-          <p className="cr-role__sub">Clear which filled category?</p>
           <div className="cr-role__chips">
-            {filled.map((c) =>
-              chip(CATEGORY_META[c].label, category === c, () => { setCategory(c); setGridCardId(undefined); }, c),
+            {ownEvidence.length === 0 && <span className="cr-role__empty">No eligible cards.</span>}
+            {ownEvidence.map((c) =>
+              chip(c.name, cardId === c.id, () => { setCardId(c.id); setCategory(undefined); setGridCardId(undefined); }, c.id),
             )}
           </div>
+          {cardId && (
+            <>
+              <p className="cr-role__sub">Clear which filled category?</p>
+              <div className="cr-role__chips">
+                {filled.length === 0 && <span className="cr-role__empty">No matching category in the grid.</span>}
+                {filled.map((c) =>
+                  chip(CATEGORY_META[c].label, category === c, () => { setCategory(c); setGridCardId(undefined); }, c),
+                )}
+              </div>
+            </>
+          )}
           {category && slotCards.length > 1 && (
             <>
               <p className="cr-role__sub">Which {CATEGORY_META[category].label} card?</p>
