@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "stats": "vercel env run --environment production -- node scripts/stats.ts"
+    "stats": "node --env-file-if-exists=.env.stats.local scripts/stats.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.112.4",
