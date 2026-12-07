@@ -19,7 +19,11 @@ function typeMeta(card: AnyCard) {
 /**
  * Every card renders at one fixed size and 5:7 aspect ratio so hands and rows
  * stay visually uniform whether a card shows printed art or the CSS fallback.
+ * Exported as a number too, for layouts (e.g. PlayerHand's fan) that need to
+ * do pixel math — keep it in sync with the `w-[140px]` below by hand, since
+ * Tailwind's arbitrary-value class can't be built from a template literal.
  */
+export const CARD_WIDTH_PX = 140;
 const CARD_SIZE = 'w-[140px] aspect-[5/7]';
 
 interface CardProps {
