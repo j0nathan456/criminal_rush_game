@@ -70,7 +70,7 @@ export function Card({ card, faceDown, selected, disabled, dimmed, reason, previ
 
   const motionProps = clickable ? cardHover : {};
   const ring = selected ? 'ring-2 ring-amber ring-offset-2 ring-offset-ink' : '';
-  const dim = disabled ? 'opacity-40' : dimmed ? 'opacity-50 grayscale' : '';
+  const dim = disabled ? 'opacity-40' : dimmed ? 'opacity-70' : '';
   const typeBorder: React.CSSProperties = { borderColor: meta.color };
   const title = reason ? `${card.name} — ${reason}` : `${card.name} — ${card.description}`;
 

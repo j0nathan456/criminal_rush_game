@@ -33,7 +33,7 @@ export function PlayerHand({ cards, selectedId, availabilityOf, onSelect }: Play
   const angleStep = cards.length > 1 ? Math.min(ANGLE_STEP_DEG, MAX_SPREAD_DEG / (cards.length - 1)) : 0;
 
   return (
-    <section className="panel" aria-label="Your hand">
+    <section aria-label="Your hand">
       <header className="panel-head">
         <h2 className="panel-title">Your Hand</h2>
         <span className="text-xs text-fog">{cards.length} cards</span>
