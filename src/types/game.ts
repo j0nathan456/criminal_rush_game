@@ -27,8 +27,6 @@ export interface Player {
   hasUsedRoleAbility: boolean;
   /** Combat is limited to once per turn. */
   hasAttacked?: boolean;
-  /** Radio perk: the once-per-turn cheaper trade has been used. */
-  hasUsedRadio?: boolean;
   /** Criminals: burning an Evidence card is limited to once per turn. */
   hasBurnedEvidence?: boolean;
   /** Ids of perks whose Action has been used this turn (each is once-per-turn). */
@@ -270,8 +268,11 @@ export interface GameState {
    * this teammate now owes a return gift — their own choice, not the
    * initiator's. Blocks other actions until resolved via
    * RESOLVE_TRADE_RETURN, mirroring pendingThreaten/combat's pending choices.
+   * `refundRadioAction` marks a trade initiated via the Radio perk Action —
+   * once the whole exchange resolves (both legs), the initiator gets their
+   * spent action point back (see resolveTradeReturn).
    */
-  pendingTrade?: { initiatorId: string; recipientId: string } | null;
+  pendingTrade?: { initiatorId: string; recipientId: string; refundRadioAction?: boolean } | null;
 
   /**
    * Express Shipping's payout: once a Trade its owner initiated fully

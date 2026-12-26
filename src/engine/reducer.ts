@@ -92,6 +92,8 @@ export interface PerkPayload {
   targetId?: string;
   discardForBonus?: boolean;
   eventOptions?: EventOptions;
+  /** Radio only: the gift to trade with the teammate named by `targetId`. */
+  give?: TradeItem;
 }
 
 /**
@@ -2007,8 +2009,10 @@ function tradeGiftLabel(giver: Player, item: TradeItem): string {
  * weapon; the teammate then must give one back — their own choice, not the
  * initiator's (see resolveTradeReturn). Costs 1 action, +1 if either party
  * holds a Traffic token ("trading with this player costs 2 actions" — the
- * token snarls the holder regardless of whether they initiate or receive),
- * −1 (once per turn) if the trader has a Radio.
+ * token snarls the holder regardless of whether they initiate or receive).
+ * Radio offers a second, separate way to trigger this same exchange — see
+ * applyPerk's 'Radio' case — which refunds its own action cost once the
+ * whole trade resolves, instead of discounting this one.
  */
 function initiateTrade(
   state: GameState,
@@ -2022,9 +2026,8 @@ function initiateTrade(
   if (!mate || ti === idx) return log(state, 'Choose a teammate to trade with.');
   if (mate.team !== player.team) return log(state, 'You can only trade with a teammate.');
 
-  const usesRadio = player.inventory.some((c) => c.name === 'Radio') && !player.hasUsedRadio;
   const trafficSnarled = player.trafficToken || mate.trafficToken;
-  const cost = Math.max(0, 1 + (trafficSnarled ? 1 : 0) - (usesRadio ? 1 : 0));
+  const cost = 1 + (trafficSnarled ? 1 : 0);
   if (player.actionsRemaining < cost) return log(state, `Trading costs ${cost} action(s).`);
 
   const moved = applyTradeItem(player, mate, give, { allowWeaponOverflow: true });
@@ -2033,7 +2036,6 @@ function initiateTrade(
   let s = updatePlayer(state, idx, () => ({
     ...moved.from,
     actionsRemaining: moved.from.actionsRemaining - cost,
-    hasUsedRadio: usesRadio ? true : moved.from.hasUsedRadio,
   }));
   s = updatePlayer(s, ti, () => moved.to);
   s = log(s, `${player.name} trades ${tradeGiftLabel(player, give)} to ${mate.name}.`);
@@ -2046,7 +2048,9 @@ function initiateTrade(
  * Shipping — "after you trade, during your own turn's Trade action"
  * (rulebook clarification) — pays out only to the *initiator*, never the
  * teammate, and only once the whole trade is done; see resolveExpressShipping
- * for the $1-or-draw choice that follows.
+ * for the $1-or-draw choice that follows. A trade initiated via Radio's
+ * Action (`pending.refundRadioAction`) refunds that spent action point here
+ * too, at the same "whole trade is done" point, not at initiation.
  */
 function resolveTradeReturn(state: GameState, give: TradeItem | null): GameState {
   const pending = state.pendingTrade;
@@ -2077,6 +2081,10 @@ function resolveTradeReturn(state: GameState, give: TradeItem | null): GameState
   }
 
   s = { ...s, pendingTrade: null };
+  if (pending.refundRadioAction) {
+    s = updatePlayer(s, initIdx, (p) => ({ ...p, actionsRemaining: p.actionsRemaining + 1 }));
+    s = log(s, `${initiator.name}'s Radio refunds the action spent to trade.`);
+  }
   if (initiator.inventory.some((c) => c.name === 'Express Shipping')) {
     s = log(s, `${initiator.name}'s Express Shipping triggers — choose $1 or draw a card.`);
     s = { ...s, pendingExpressShipping: { playerId: initiator.id } };
@@ -2271,6 +2279,40 @@ function applyPerk(
       const s = { ...spent, pendingShadyPress: { pressId: player.id, targetId: victim.id, perkCardId: perk.id, cards: events } };
       return log(s, `${player.name} uses Shady Press on ${victim.name}.`);
     }
+    case 'Radio': {
+      // Trigger the normal Trade exchange (same give/return-gift mechanics as
+      // INITIATE_TRADE/RESOLVE_TRADE_RETURN) as this perk's Action; the spent
+      // action point comes back once the whole trade resolves (see
+      // resolveTradeReturn's refundRadioAction), not immediately here. A
+      // Traffic token on either side still adds its usual +1 action
+      // surcharge on top of this perk's own 1-action cost (same as a plain
+      // Trade — see initiateTrade) — the refund only cancels Radio's own
+      // cost, not the surcharge, so a snarled trade via Radio nets 1 action
+      // spent, never 0.
+      const ti = payload.targetId ? playerIndexById(state, payload.targetId) : -1;
+      const mate = state.players[ti];
+      if (!mate || ti === idx) return log(state, 'Choose a teammate to trade with.');
+      if (mate.team !== player.team) return log(state, 'You can only trade with a teammate.');
+      if (!payload.give) return log(state, 'Choose something to trade.');
+
+      const surcharge = player.trafficToken || mate.trafficToken ? 1 : 0;
+      if (!opts.free && player.actionsRemaining < 1 + surcharge) {
+        return log(state, `Trading via Radio costs ${1 + surcharge} action(s).`);
+      }
+
+      const moved = applyTradeItem(player, mate, payload.give, { allowWeaponOverflow: true });
+      if (!moved.ok) return log(state, moved.error);
+
+      let s = updatePlayer(state, idx, () => moved.from);
+      s = updatePlayer(s, ti, () => moved.to);
+      s = updatePlayer(s, idx, (p) =>
+        opts.free
+          ? p
+          : { ...p, actionsRemaining: p.actionsRemaining - (1 + surcharge), usedPerkIds: [...(p.usedPerkIds ?? []), perk.id] },
+      );
+      s = log(s, `${player.name} uses Radio to trade ${tradeGiftLabel(player, payload.give)} to ${mate.name}.`);
+      return { ...s, pendingTrade: { initiatorId: player.id, recipientId: mate.id, refundRadioAction: true } };
+    }
     default:
       return log(state, `${perk.name} has no automated Action (resolve manually).`);
   }
@@ -2303,7 +2345,6 @@ function endTurn(state: GameState, idx: number): GameState {
     hasPurchasedFromMarket: false,
     hasUsedRoleAbility: false,
     hasAttacked: false,
-    hasUsedRadio: false,
     hasBurnedEvidence: false,
     usedPerkIds: [],
     isInjured: p.team === 'CIVILIAN' ? false : p.isInjured,

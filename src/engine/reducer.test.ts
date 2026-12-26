@@ -1736,15 +1736,14 @@ describe('gameReducer — INITIATE_TRADE / RESOLVE_TRADE_RETURN', () => {
     expect(next.players[0].actionsRemaining).toBe(1); // 3 - 2 — the surcharge follows the token holder either way
   });
 
-  it('costs 0 actions with a Radio, once per turn', () => {
+  it('still costs the flat 1 action even for a Radio holder — Radio no longer discounts the plain Trade action', () => {
     const radio: MarketCard = { id: 'r1', name: 'Radio', description: '', cost: 2, source: 'PUBLIC', type: 'PERK' };
     const s = stateWith([
       mkPlayer({ id: 'p0', role: role('mayor', 'CIVILIAN'), money: 3, inventory: [radio] }),
       mkPlayer({ id: 'p1', role: role('attorney', 'CIVILIAN'), money: 0 }),
     ]);
     const next = gameReducer(s, { type: 'INITIATE_TRADE', targetId: 'p1', give: { kind: 'MONEY' } });
-    expect(next.players[0].actionsRemaining).toBe(3); // unspent — Radio covers it
-    expect(next.players[0].hasUsedRadio).toBe(true);
+    expect(next.players[0].actionsRemaining).toBe(2); // 3 - 1, no Radio discount
   });
 
   it('blocks other actions until the pending trade is resolved', () => {
@@ -2083,6 +2082,99 @@ describe('gameReducer — USE_PERK', () => {
     const second = gameReducer(s, { type: 'USE_PERK', perkId: 'pk', payload: { targetId: 'p1' } }, seeded(7));
     expect(first.players[0].hand.map((c) => c.id)).toEqual(['c2']); // seed(1) selects index 2
     expect(second.players[0].hand.map((c) => c.id)).toEqual(['c0']); // seed(7) selects index 0
+  });
+
+  describe('Radio', () => {
+    const radio = perk('pk', 'Radio');
+
+    it('spends the action, trades the gift to the teammate, and opens a pending return — same as the plain Trade action', () => {
+      const s = stateWith([
+        mkPlayer({ id: 'p0', role: role('mayor', 'CIVILIAN'), money: 2, inventory: [radio] }),
+        mkPlayer({ id: 'p1', role: role('attorney', 'CIVILIAN'), money: 0 }),
+      ]);
+      const next = gameReducer(s, { type: 'USE_PERK', perkId: 'pk', payload: { targetId: 'p1', give: { kind: 'MONEY' } } });
+      expect(next.players[0].money).toBe(1); // gave $1
+      expect(next.players[1].money).toBe(1); // received it
+      expect(next.players[0].actionsRemaining).toBe(2); // spent, not yet refunded
+      expect(next.pendingTrade).toEqual({ initiatorId: 'p0', recipientId: 'p1', refundRadioAction: true });
+    });
+
+    it('refunds the spent action once the whole trade resolves — not at initiation', () => {
+      const s = stateWith([
+        mkPlayer({ id: 'p0', role: role('mayor', 'CIVILIAN'), money: 2, inventory: [radio] }),
+        mkPlayer({ id: 'p1', role: role('attorney', 'CIVILIAN'), money: 0 }),
+      ]);
+      const pending = gameReducer(s, { type: 'USE_PERK', perkId: 'pk', payload: { targetId: 'p1', give: { kind: 'MONEY' } } });
+      expect(pending.players[0].actionsRemaining).toBe(2); // still spent while the trade is pending
+
+      const next = gameReducer(pending, { type: 'RESOLVE_TRADE_RETURN', give: null });
+      expect(next.pendingTrade).toBeNull();
+      expect(next.players[0].actionsRemaining).toBe(3); // refunded — net 0 actions spent
+    });
+
+    it('refunds even when the teammate has nothing to give back', () => {
+      const s = stateWith([
+        mkPlayer({ id: 'p0', role: role('mayor', 'CIVILIAN'), money: 2, inventory: [radio] }),
+        mkPlayer({ id: 'p1', role: role('attorney', 'CIVILIAN'), money: 0, hand: [], inventory: [] }),
+      ]);
+      const pending = gameReducer(s, { type: 'USE_PERK', perkId: 'pk', payload: { targetId: 'p1', give: { kind: 'MONEY' } } });
+      const next = gameReducer(pending, { type: 'RESOLVE_TRADE_RETURN', give: null });
+      expect(next.players[0].actionsRemaining).toBe(3);
+    });
+
+    it('can only be used once per turn, like any other actionable perk', () => {
+      const s = stateWith([
+        mkPlayer({ id: 'p0', role: role('mayor', 'CIVILIAN'), money: 2, inventory: [radio] }),
+        mkPlayer({ id: 'p1', role: role('attorney', 'CIVILIAN'), money: 0 }),
+      ]);
+      const pending = gameReducer(s, { type: 'USE_PERK', perkId: 'pk', payload: { targetId: 'p1', give: { kind: 'MONEY' } } });
+      const returned = gameReducer(pending, { type: 'RESOLVE_TRADE_RETURN', give: null });
+      const again = gameReducer(returned, { type: 'USE_PERK', perkId: 'pk', payload: { targetId: 'p1', give: { kind: 'MONEY' } } });
+      expect(again.gameLog.at(-1)).toBe('Radio was already used this turn.');
+    });
+
+    it('refuses to target an opponent', () => {
+      const s = stateWith([
+        mkPlayer({ id: 'p0', role: role('mayor', 'CIVILIAN'), money: 2, inventory: [radio] }),
+        mkPlayer({ id: 'p1', role: role('hitman', 'CRIMINAL'), money: 0 }),
+      ]);
+      const next = gameReducer(s, { type: 'USE_PERK', perkId: 'pk', payload: { targetId: 'p1', give: { kind: 'MONEY' } } });
+      expect(next.players[0].money).toBe(2); // unchanged
+      expect(next.pendingTrade).toBeNull();
+    });
+
+    it('nets 1 action spent, not 0, when the teammate holds a Traffic token — the surcharge survives the refund', () => {
+      const s = stateWith([
+        mkPlayer({ id: 'p0', role: role('mayor', 'CIVILIAN'), money: 2, inventory: [radio] }),
+        mkPlayer({ id: 'p1', role: role('attorney', 'CIVILIAN'), money: 0, trafficToken: true }),
+      ]);
+      const pending = gameReducer(s, { type: 'USE_PERK', perkId: 'pk', payload: { targetId: 'p1', give: { kind: 'MONEY' } } });
+      expect(pending.players[0].actionsRemaining).toBe(1); // 3 - (1 perk + 1 surcharge)
+
+      const next = gameReducer(pending, { type: 'RESOLVE_TRADE_RETURN', give: null });
+      expect(next.players[0].actionsRemaining).toBe(2); // +1 refund cancels only Radio's own cost — surcharge stands
+    });
+
+    it('nets 1 action spent, not 0, when the initiator (not the teammate) holds the Traffic token', () => {
+      const s = stateWith([
+        mkPlayer({ id: 'p0', role: role('mayor', 'CIVILIAN'), money: 2, inventory: [radio], trafficToken: true }),
+        mkPlayer({ id: 'p1', role: role('attorney', 'CIVILIAN'), money: 0 }),
+      ]);
+      const pending = gameReducer(s, { type: 'USE_PERK', perkId: 'pk', payload: { targetId: 'p1', give: { kind: 'MONEY' } } });
+      const next = gameReducer(pending, { type: 'RESOLVE_TRADE_RETURN', give: null });
+      expect(next.players[0].actionsRemaining).toBe(2); // 3 - 2 + 1 refund
+    });
+
+    it('refuses when snarled and only 1 action remains — the surcharge makes the full cost 2', () => {
+      const s = stateWith([
+        mkPlayer({ id: 'p0', role: role('mayor', 'CIVILIAN'), money: 2, actionsRemaining: 1, inventory: [radio] }),
+        mkPlayer({ id: 'p1', role: role('attorney', 'CIVILIAN'), money: 0, trafficToken: true }),
+      ]);
+      const next = gameReducer(s, { type: 'USE_PERK', perkId: 'pk', payload: { targetId: 'p1', give: { kind: 'MONEY' } } });
+      expect(next.players[0].money).toBe(2); // unchanged — refused
+      expect(next.pendingTrade).toBeNull();
+      expect(next.gameLog.at(-1)).toBe('Trading via Radio costs 2 action(s).');
+    });
   });
 });
 

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { GameState } from '../types/game';
 import type { ActionCard, MarketCard } from '../types/cards';
-import type { PerkPayload } from '../engine';
-import { TEAM_META } from '../constants/theme';
+import type { PerkPayload, TradeItem } from '../engine';
+import { TEAM_META, MAX_WEAPONS } from '../constants/theme';
 import { EventPanel } from './EventPanel';
 import { AllySupportPanel } from './AllySupportPanel';
 import { CONFIGURABLE_EVENTS } from './panelConstants';
@@ -31,6 +31,9 @@ export function PerkActionPanel({ state, viewerIndex, perkId, onSubmit, onCancel
   const [marketCardId, setMarketCardId] = useState<string | undefined>();
   const [targetId, setTargetId] = useState<string | undefined>();
   const [discardForBonus, setDiscardForBonus] = useState(false);
+  // Radio only: which kind of gift, and which specific card/weapon (if any).
+  const [giveMode, setGiveMode] = useState<'MONEY' | 'CARD' | 'WEAPON' | undefined>();
+  const [giveId, setGiveId] = useState<string | undefined>();
 
   if (!viewer) return null;
   const perk = perkOverride ?? viewer.inventory.find((c) => c.id === perkId);
@@ -187,12 +190,73 @@ export function PerkActionPanel({ state, viewerIndex, perkId, onSubmit, onCancel
       );
       canSubmit = !!targetId;
       break;
+    case 'Radio': {
+      // Trigger the normal Trade exchange as this perk's Action — same
+      // give-then-teammate-gives-back mechanics as the plain Trade action
+      // (see TradePanel), just entered here. The spent action point comes
+      // back once the whole trade resolves, not immediately — but a Traffic
+      // token on either side still adds its usual +1 action surcharge on
+      // top (see applyPerk's 'Radio' case), same as a plain Trade would.
+      const target = targetId ? teammates.find((p) => p.id === targetId) : undefined;
+      const weapons = viewer.inventory.filter((c) => c.type === 'WEAPON');
+      const canMoney = Boolean(target) && viewer.money >= 1;
+      const canCard = Boolean(target) && viewer.hand.length > 0;
+      const canWeapon =
+        Boolean(target) &&
+        weapons.length > 0 &&
+        target!.inventory.filter((c) => c.type === 'WEAPON').length < MAX_WEAPONS + 1;
+      const trafficSnarled = Boolean(target && (viewer.trafficToken || target.trafficToken));
+      body = (
+        <>
+          <p>Trade with a teammate — you'll get the action back once the trade is done:</p>
+          <div className="cr-role__chips">
+            {teammates.length === 0 && <span className="cr-role__empty">No teammates to trade with.</span>}
+            {teammates.map((p) =>
+              chip(p.trafficToken ? `${p.name} 🚧` : p.name, targetId === p.id, () => { setTargetId(p.id); setGiveMode(undefined); setGiveId(undefined); }, p.id),
+            )}
+          </div>
+          {trafficSnarled && (
+            <p className="cr-role__sub" style={{ color: 'var(--color-amber)' }}>
+              🚧 A Traffic token still adds +1 AP on top — this trade nets 1 AP spent, not 0.
+            </p>
+          )}
+          {target && (
+            <>
+              <p className="cr-role__sub">Give what?</p>
+              <div className="cr-role__chips">
+                {canWeapon && chip('A weapon', giveMode === 'WEAPON', () => { setGiveMode('WEAPON'); setGiveId(undefined); }, 'weapon')}
+                {canMoney && chip('$1', giveMode === 'MONEY', () => setGiveMode('MONEY'), 'money')}
+                {canCard && chip('A card', giveMode === 'CARD', () => { setGiveMode('CARD'); setGiveId(undefined); }, 'card')}
+                {!canMoney && !canWeapon && !canCard && <span className="cr-role__empty">You have nothing to trade.</span>}
+              </div>
+              {giveMode === 'WEAPON' && (
+                <div className="cr-role__chips">
+                  {weapons.map((w) => chip(w.name, giveId === w.id, () => setGiveId(w.id), w.id))}
+                </div>
+              )}
+              {giveMode === 'CARD' && (
+                <div className="cr-role__chips">
+                  {viewer.hand.map((c) => chip(c.name, giveId === c.id, () => setGiveId(c.id), c.id))}
+                </div>
+              )}
+            </>
+          )}
+        </>
+      );
+      canSubmit = Boolean(target && giveMode && (giveMode === 'MONEY' || giveId));
+      break;
+    }
     default:
       body = <p>{perk.name} is resolved manually at the table.</p>;
       canSubmit = false;
   }
 
-  const submit = () => onSubmit?.(perkId, { cardId, marketCardId, targetId, discardForBonus });
+  const give: TradeItem | undefined = giveMode
+    ? giveMode === 'MONEY'
+      ? { kind: 'MONEY' }
+      : { kind: giveMode, cardId: giveId }
+    : undefined;
+  const submit = () => onSubmit?.(perkId, { cardId, marketCardId, targetId, discardForBonus, give });
 
   return (
     <section className="cr-role" aria-label="Perk action">

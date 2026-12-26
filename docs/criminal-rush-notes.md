@@ -185,7 +185,7 @@ Attacker vs. defender (person initiating = attacker).
 | Name | Cost | Copies | Effect |
 |---|---|---|---|
 | Alarm Clock | $3 | 2 | Action: play an Event card, then draw 1 card AND gain $1. |
-| Radio | $2 | 2 | May trade for one less action, once per turn. |
+| Radio | $2 | 2 | Action: Trade with a teammate. Then, get 1 action point back. |
 | Recycling Bin * | $2 | 1 | Action: discard a card to pick up a card of the same type from discard pile, then gain $1 OR draw 1 card. |
 | Journal * | $1 | 1 | After playing an Event card, may discard this to repeat the Event's effect. |
 | Express Shipping | $2 | 2 | After you trade during your turn, gain $1 OR draw 1 card. (Only triggers on trades during your own turn — not e.g. Drones exchanges.) |

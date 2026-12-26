@@ -19,7 +19,7 @@ export const ACTIONS_PER_TURN = 3;
  */
 export const ACTIONABLE_PERKS = new Set([
   'Water Bottle', 'Bank', 'Credit Card', 'Recycling Bin', 'Hacked Passwords', 'Alarm Clock', 'Coffee Machine',
-  'Trash Can', 'Manipulate', 'Shady Press',
+  'Trash Can', 'Manipulate', 'Shady Press', 'Radio',
 ]);
 
 /**

@@ -177,4 +177,61 @@ describe('<PerkActionPanel />', () => {
     fireEvent.click(screen.getByText('Use'));
     expect(onSubmit).toHaveBeenCalledWith('ac', { cardId: 'e1', marketCardId: undefined, targetId: undefined, discardForBonus: false });
   });
+
+  describe('Radio', () => {
+    it('trading $1 to a teammate submits targetId and the give', () => {
+      const onSubmit = vi.fn();
+      const viewer = mkPlayer({ id: 'p0', name: 'Ana', money: 2, inventory: [perk('r1', 'Radio')] });
+      const mate = mkPlayer({ id: 'p1', name: 'Ben' });
+      render(<PerkActionPanel state={stateWith([viewer, mate])} viewerIndex={0} perkId="r1" onSubmit={onSubmit} onCancel={() => {}} />);
+
+      expect(screen.getByText('Use').closest('button')).toBeDisabled();
+      fireEvent.click(screen.getByText('Ben'));
+      fireEvent.click(screen.getByText('$1'));
+      fireEvent.click(screen.getByText('Use'));
+      expect(onSubmit).toHaveBeenCalledWith('r1', expect.objectContaining({ targetId: 'p1', give: { kind: 'MONEY' } }));
+    });
+
+    it('trading a specific hand card requires picking which one before Use is enabled', () => {
+      const onSubmit = vi.fn();
+      const viewer = mkPlayer({ id: 'p0', name: 'Ana', hand: [money('c1')], inventory: [perk('r1', 'Radio')] });
+      const mate = mkPlayer({ id: 'p1', name: 'Ben' });
+      render(<PerkActionPanel state={stateWith([viewer, mate])} viewerIndex={0} perkId="r1" onSubmit={onSubmit} onCancel={() => {}} />);
+
+      fireEvent.click(screen.getByText('Ben'));
+      fireEvent.click(screen.getByText('A card'));
+      expect(screen.getByText('Use').closest('button')).toBeDisabled(); // category picked, no card yet
+
+      fireEvent.click(screen.getByText('Profit-c1'));
+      fireEvent.click(screen.getByText('Use'));
+      expect(onSubmit).toHaveBeenCalledWith('r1', expect.objectContaining({ targetId: 'p1', give: { kind: 'CARD', cardId: 'c1' } }));
+    });
+
+    it('flags the Traffic token surcharge once a snarled teammate is picked', () => {
+      const viewer = mkPlayer({ id: 'p0', name: 'Ana', money: 2, inventory: [perk('r1', 'Radio')] });
+      const mate = mkPlayer({ id: 'p1', name: 'Ben', trafficToken: true });
+      render(<PerkActionPanel state={stateWith([viewer, mate])} viewerIndex={0} perkId="r1" onSubmit={vi.fn()} onCancel={() => {}} />);
+
+      expect(screen.queryByText(/still adds \+1 AP/)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByText('Ben 🚧'));
+      expect(screen.getByText(/still adds \+1 AP/)).toBeInTheDocument();
+    });
+
+    it('offers no gift options and nothing to pick when the viewer has nothing to trade', () => {
+      const viewer = mkPlayer({ id: 'p0', name: 'Ana', money: 0, hand: [], inventory: [perk('r1', 'Radio')] });
+      const mate = mkPlayer({ id: 'p1', name: 'Ben' });
+      render(<PerkActionPanel state={stateWith([viewer, mate])} viewerIndex={0} perkId="r1" onSubmit={vi.fn()} onCancel={() => {}} />);
+
+      fireEvent.click(screen.getByText('Ben'));
+      expect(screen.getByText('You have nothing to trade.')).toBeInTheDocument();
+      expect(screen.getByText('Use').closest('button')).toBeDisabled();
+    });
+
+    it('with no teammates, says so and leaves Use disabled', () => {
+      const viewer = mkPlayer({ id: 'p0', name: 'Ana', inventory: [perk('r1', 'Radio')] });
+      render(<PerkActionPanel state={stateWith([viewer])} viewerIndex={0} perkId="r1" onSubmit={vi.fn()} onCancel={() => {}} />);
+      expect(screen.getByText('No teammates to trade with.')).toBeInTheDocument();
+      expect(screen.getByText('Use').closest('button')).toBeDisabled();
+    });
+  });
 });

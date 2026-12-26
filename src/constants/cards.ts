@@ -91,7 +91,7 @@ export const ACTION_CARD_DEFS: CardDef<ActionCard>[] = [
 
 export const MARKET_PERKS: CardDef<MarketCard>[] = [
   { name: 'Alarm Clock', description: 'Action: play an Event card, then draw 1 card and gain $1.', cost: 3, source: 'PUBLIC', type: 'PERK', copies: 2 },
-  { name: 'Radio', description: 'You may trade for one less action, once per turn.', cost: 2, source: 'PUBLIC', type: 'PERK', copies: 2 },
+  { name: 'Radio', description: 'Action: Trade with a teammate. Then, get 1 action point back.', cost: 2, source: 'PUBLIC', type: 'PERK', copies: 2 },
   { name: 'Recycling Bin', description: 'Action: discard a card to take one of the same type from the discard, then gain $1 or draw 1.', cost: 2, source: 'PUBLIC', type: 'PERK', copies: 1 },
   { name: 'Journal', description: 'After playing an Event card, discard this to repeat the effect.', cost: 1, source: 'PUBLIC', type: 'PERK', copies: 2 },
   { name: 'Express Shipping', description: 'After you trade during your turn, gain $1 or draw 1 card.', cost: 2, source: 'PUBLIC', type: 'PERK', copies: 2 },

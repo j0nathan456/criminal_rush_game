@@ -161,12 +161,8 @@ export function TradePanel({ state, viewerIndex, onInitiate, onResolveReturn, on
   // token already shows on the action bar; a token on the chosen teammate
   // only becomes knowable once picked, so it's called out here instead.
   const trafficSnarled = Boolean(target && (viewer.trafficToken || target.trafficToken));
-  // Radio's discount doesn't depend on who the teammate is, so it's knowable
-  // (and worth showing) before a target is even picked — mirrors initiateTrade's cost formula.
-  const usesRadio = viewer.inventory.some((c) => c.name === 'Radio') && !viewer.hasUsedRadio;
-  const tradeCost = Math.max(0, 1 + (trafficSnarled ? 1 : 0) - (usesRadio ? 1 : 0));
+  const tradeCost = 1 + (trafficSnarled ? 1 : 0);
   const costModifiers: string[] = [];
-  if (usesRadio) costModifiers.push('Radio −1 AP (your first trade this turn)');
   if (trafficSnarled) costModifiers.push('Traffic token +1 AP');
 
   return (
@@ -184,7 +180,7 @@ export function TradePanel({ state, viewerIndex, onInitiate, onResolveReturn, on
         </div>
         {costModifiers.length > 0 && (
           <p className="cr-role__sub" style={{ color: 'var(--color-amber)' }}>
-            {usesRadio ? '📻' : '🚧'} This trade costs {tradeCost} AP — {costModifiers.join(', ')}.
+            🚧 This trade costs {tradeCost} AP — {costModifiers.join(', ')}.
           </p>
         )}
         {target && giftPicker(viewer, target, (item) => onInitiate?.(target.id, item), undefined, false, true)}
