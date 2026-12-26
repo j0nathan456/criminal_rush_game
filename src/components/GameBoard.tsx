@@ -5,7 +5,7 @@ import type { ActionMeta } from '../constants/theme';
 import type { RoleAbilityPayload, PerkPayload, EventOptions, TradeItem } from '../engine';
 import type { CombatChoiceInput } from '../types/game';
 import type { ChatMessage } from '../online/protocol';
-import { actionsForTurn, actionAvailability, allCriminalsExposed, handCardPlayable, neighborIds } from '../engine';
+import { actionsForTurn, actionAvailability, allCriminalsExposed, exposeCost, handCardPlayable, neighborIds } from '../engine';
 import { TEAM_META } from '../constants/theme';
 
 import { ScoreBoard } from './ScoreBoard';
@@ -85,7 +85,7 @@ export interface GameBoardHandlers {
   onResolveSheriff?: (cardId: string, category?: EvidenceCategory) => void;
   onResolveShadyPress?: (cardId: string, eventTargetId?: string, eventOptions?: EventOptions) => void;
   onResolveManipulate?: (cardId: string) => void;
-  onSubmitExpose?: (targetId: string, evidenceChoices: Partial<Record<EvidenceCategory, string>>) => void;
+  onSubmitExpose?: (targetId: string, evidenceCardIds: string[]) => void;
   onCancelExpose?: () => void;
   onInitiateTrade?: (targetId: string, give: TradeItem) => void;
   onResolveTradeReturn?: (give: TradeItem | null) => void;
@@ -327,6 +327,7 @@ export function GameBoard({
         <main className="min-w-0">
           <EvidenceGrid
             grid={state.evidenceGrid}
+            exposeCost={exposeCost(state)}
             onSlotClick={isViewersTurn && viewer?.team === 'CIVILIAN' ? onPlayEvidence : undefined}
           />
         </main>

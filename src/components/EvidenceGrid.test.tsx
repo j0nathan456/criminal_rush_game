@@ -24,7 +24,7 @@ const fullGrid: Record<EvidenceCategory, EvidenceSlot> = {
 
 describe('<EvidenceGrid />', () => {
   it('renders the card name in a filled slot', () => {
-    render(<EvidenceGrid grid={partialGrid} />);
+    render(<EvidenceGrid grid={partialGrid} exposeCost={3} />);
     expect(screen.getByText('Forensic Files')).toBeInTheDocument();
   });
 
@@ -33,23 +33,23 @@ describe('<EvidenceGrid />', () => {
       ...partialGrid,
       TIME: { cards: [card('c1', 'Forensic Files'), card('c5', 'Security Footage')] },
     };
-    render(<EvidenceGrid grid={stacked} />);
+    render(<EvidenceGrid grid={stacked} exposeCost={3} />);
     expect(screen.getByText('Forensic Files')).toBeInTheDocument();
     expect(screen.getByText('Security Footage')).toBeInTheDocument();
     expect(screen.getByText(/×2/)).toBeInTheDocument();
   });
 
-  it('flags the grid as ready to expose only when all four categories hold a card', () => {
-    const { rerender } = render(<EvidenceGrid grid={partialGrid} />);
+  it('flags the grid as ready to expose only once it holds at least exposeCost cards total', () => {
+    const { rerender } = render(<EvidenceGrid grid={partialGrid} exposeCost={3} />);
     expect(screen.queryByText('Ready to Expose')).not.toBeInTheDocument();
 
-    rerender(<EvidenceGrid grid={fullGrid} />);
+    rerender(<EvidenceGrid grid={fullGrid} exposeCost={3} />);
     expect(screen.getByText('Ready to Expose')).toBeInTheDocument();
   });
 
   it('fires onSlotClick for any category, including an already-filled one — stacking is always allowed', () => {
     const onSlotClick = vi.fn();
-    render(<EvidenceGrid grid={partialGrid} onSlotClick={onSlotClick} />);
+    render(<EvidenceGrid grid={partialGrid} exposeCost={3} onSlotClick={onSlotClick} />);
 
     fireEvent.click(screen.getByText('Means').closest('button')!);
     expect(onSlotClick).toHaveBeenCalledWith('MEANS');

@@ -180,8 +180,8 @@ export type PlayerActionType =
 /**
  * One Evidence Grid category. Cards accumulate here as Civilians play them —
  * more than one may pile up in the same category — and stay put until an
- * Expose spends exactly one from each category (the exposing Civilian's
- * choice when a category holds more than one; see resolveExpose).
+ * Expose spends some of them (the exposing Civilian's free choice of which
+ * cards, from any category; see exposeCost in rules.ts for how many).
  */
 export interface EvidenceSlot {
   cards: ActionCard[];

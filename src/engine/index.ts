@@ -18,7 +18,9 @@ export {
   ACTIONABLE_PERKS,
   actionsForTurn,
   allCriminalsExposed,
-  isGridComplete,
+  canExpose,
+  exposeCost,
+  evidenceGridTotal,
   neighborIds,
 } from './rules.js';
 export { actionAvailability, handCardPlayable } from './actions.js';

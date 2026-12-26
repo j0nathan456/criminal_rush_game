@@ -9,7 +9,7 @@
 
 import type { GameState, PlayerActionType } from '../types/game.js';
 import type { ActionCard } from '../types/cards.js';
-import { ACTIONABLE_PERKS, isGridComplete } from './rules.js';
+import { ACTIONABLE_PERKS, canExpose, exposeCost } from './rules.js';
 import { attackError } from './combat.js';
 
 export interface ActionAvailability {
@@ -101,8 +101,9 @@ export function actionAvailability(
   // Expand Network (buys the currently face-up copy directly — needs one
   // available and affordable, same as any other purchase).
   if (player.team === 'CIVILIAN') {
-    if (!isGridComplete(state.evidenceGrid)) {
-      availability.SPECIAL_GOAL = { enabled: false, reason: 'Evidence grid is not full.' };
+    if (!canExpose(state)) {
+      const need = exposeCost(state);
+      availability.SPECIAL_GOAL = { enabled: false, reason: `Needs ${need} Evidence card${need === 1 ? '' : 's'} in the grid.` };
     } else if (!hasExposableCriminal(state)) {
       availability.SPECIAL_GOAL = { enabled: false, reason: 'No Criminal left to expose.' };
     } else {

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { GameState, Player, RoleIdentity } from '../types/game.js';
 import type { ActionCard, EvidenceCategory, MarketCard, Team } from '../types/cards.js';
 import { gameReducer, emptyGameState } from './reducer.js';
+import { evidenceGridTotal } from './rules.js';
 
 /** Deterministic PRNG (mulberry32) so random-steal assertions are reproducible. */
 function seeded(seed: number): () => number {
@@ -167,7 +168,7 @@ describe('gameReducer — CASH_IN_EVIDENCE', () => {
 });
 
 describe('gameReducer — EXPOSE', () => {
-  it('exposes a Criminal, drops their PL, discards 1 card per category, and scores a VP', () => {
+  it('exposes a Criminal, drops their PL, discards exposeCost cards (3 for the first catch), and scores a VP', () => {
     const s = stateWith(
       [
         mkPlayer({ id: 'p0', role: role('sheriff', 'CIVILIAN') }),
@@ -180,11 +181,13 @@ describe('gameReducer — EXPOSE', () => {
     expect(next.players[1].isExposed).toBe(true);
     expect(next.players[1].powerLevel).toBe(2);
     expect(next.teamScores.CIVILIAN).toBe(1);
-    expect(next.evidenceGrid.TIME.cards).toHaveLength(0);
-    expect(next.discardPile.map((c) => c.id).sort()).toEqual(['g-location', 'g-means', 'g-motive', 'g-time']);
+    // Default (no explicit choice): oldest-first, category by category — spends
+    // TIME/MEANS/LOCATION, leaves MOTIVE's lone card behind in the grid.
+    expect(next.evidenceGrid.MOTIVE.cards.map((c) => c.id)).toEqual(['g-motive']);
+    expect(next.discardPile.map((c) => c.id).sort()).toEqual(['g-location', 'g-means', 'g-time']);
   });
 
-  it('refuses when the grid is incomplete', () => {
+  it('refuses when the grid does not hold enough Evidence yet', () => {
     const s = stateWith([
       mkPlayer({ id: 'p0', role: role('sheriff', 'CIVILIAN') }),
       mkPlayer({ id: 'p1', role: role('hitman', 'CRIMINAL') }),
@@ -193,7 +196,7 @@ describe('gameReducer — EXPOSE', () => {
     expect(next.players[1].isExposed).toBe(false);
   });
 
-  it('when a category holds more than one card, spends only the exposer’s chosen one and keeps the rest', () => {
+  it('spends exactly the exposer’s chosen cards, from any category, and keeps the rest', () => {
     const kept = evidence('e-kept', ['TIME']);
     const grid = { ...fullGrid(), TIME: { cards: [evidence('e-spent', ['TIME']), kept] } };
     const s = stateWith(
@@ -204,13 +207,32 @@ describe('gameReducer — EXPOSE', () => {
       { evidenceGrid: grid },
     );
 
-    const next = gameReducer(s, { type: 'EXPOSE', targetId: 'p1', evidenceChoices: { TIME: 'e-spent' } });
-    expect(next.evidenceGrid.TIME.cards.map((c) => c.id)).toEqual(['e-kept']); // untouched, still in the grid
-    expect(next.discardPile.map((c) => c.id)).toContain('e-spent');
-    expect(next.discardPile.map((c) => c.id)).not.toContain('e-kept');
+    // Cost is 3 for the first catch; choose e-spent + the MEANS/LOCATION cards,
+    // leaving e-kept (TIME) and g-motive untouched.
+    const next = gameReducer(s, {
+      type: 'EXPOSE',
+      targetId: 'p1',
+      evidenceCardIds: ['e-spent', 'g-means', 'g-location'],
+    });
+    expect(next.evidenceGrid.TIME.cards.map((c) => c.id)).toEqual(['e-kept']);
+    expect(next.evidenceGrid.MOTIVE.cards.map((c) => c.id)).toEqual(['g-motive']);
+    expect(next.discardPile.map((c) => c.id).sort()).toEqual(['e-spent', 'g-location', 'g-means']);
   });
 
-  it('defaults to the oldest card in a category when no choice is given', () => {
+  it('rejects an explicit choice with the wrong number of cards', () => {
+    const s = stateWith(
+      [
+        mkPlayer({ id: 'p0', role: role('sheriff', 'CIVILIAN') }),
+        mkPlayer({ id: 'p1', role: role('hitman', 'CRIMINAL', 3) }),
+      ],
+      { evidenceGrid: fullGrid() },
+    );
+
+    const next = gameReducer(s, { type: 'EXPOSE', targetId: 'p1', evidenceCardIds: ['g-time'] }); // cost is 3, not 1
+    expect(next.players[1].isExposed).toBe(false);
+  });
+
+  it('defaults to the oldest cards across the grid, category by category, when no choice is given', () => {
     const grid = { ...fullGrid(), TIME: { cards: [evidence('e-oldest', ['TIME']), evidence('e-newest', ['TIME'])] } };
     const s = stateWith(
       [
@@ -220,12 +242,16 @@ describe('gameReducer — EXPOSE', () => {
       { evidenceGrid: grid },
     );
 
+    // 5 cards total, cost 3: TIME's two (oldest-first) plus MEANS's — LOCATION/MOTIVE untouched.
     const next = gameReducer(s, { type: 'EXPOSE', targetId: 'p1' });
-    expect(next.evidenceGrid.TIME.cards.map((c) => c.id)).toEqual(['e-newest']);
-    expect(next.discardPile.map((c) => c.id)).toContain('e-oldest');
+    expect(next.evidenceGrid.TIME.cards).toHaveLength(0);
+    expect(next.evidenceGrid.MEANS.cards).toHaveLength(0);
+    expect(next.evidenceGrid.LOCATION.cards.map((c) => c.id)).toEqual(['g-location']);
+    expect(next.evidenceGrid.MOTIVE.cards.map((c) => c.id)).toEqual(['g-motive']);
+    expect(next.discardPile.map((c) => c.id).sort()).toEqual(['e-newest', 'e-oldest', 'g-means']);
   });
 
-  it('leaves the grid still complete (still Exposable) when every category had a spare card', () => {
+  it('costs fewer Evidence cards each time another Criminal has already been caught (3 → 2 → 1)', () => {
     const doubled = (cat: EvidenceCategory) => ({ cards: [evidence(`${cat}-a`, [cat]), evidence(`${cat}-b`, [cat])] });
     const grid = { TIME: doubled('TIME'), MEANS: doubled('MEANS'), LOCATION: doubled('LOCATION'), MOTIVE: doubled('MOTIVE') };
     const s = stateWith(
@@ -233,13 +259,25 @@ describe('gameReducer — EXPOSE', () => {
         mkPlayer({ id: 'p0', role: role('sheriff', 'CIVILIAN') }),
         mkPlayer({ id: 'p1', role: role('hitman', 'CRIMINAL', 3) }),
         mkPlayer({ id: 'p2', role: role('mayor', 'CRIMINAL', 3) }),
+        mkPlayer({ id: 'p3', role: role('smuggler', 'CRIMINAL', 3) }),
       ],
-      { evidenceGrid: grid },
+      { evidenceGrid: grid }, // 8 cards total: plenty for a 3-then-2-then-1 run.
     );
 
-    const next = gameReducer(s, { type: 'EXPOSE', targetId: 'p1' });
-    const second = gameReducer(next, { type: 'EXPOSE', targetId: 'p2' });
-    expect(second.players[2].isExposed).toBe(true); // exposed again without needing to refill the grid
+    const after1 = gameReducer(s, { type: 'EXPOSE', targetId: 'p1' });
+    expect(after1.players[1].isExposed).toBe(true);
+    const spentAfter1 = 8 - evidenceGridTotal(after1.evidenceGrid);
+    expect(spentAfter1).toBe(3); // first catch: cost 3
+
+    const after2 = gameReducer(after1, { type: 'EXPOSE', targetId: 'p2' });
+    expect(after2.players[2].isExposed).toBe(true);
+    const spentAfter2 = evidenceGridTotal(after1.evidenceGrid) - evidenceGridTotal(after2.evidenceGrid);
+    expect(spentAfter2).toBe(2); // second catch: cost 2
+
+    const after3 = gameReducer(after2, { type: 'EXPOSE', targetId: 'p3' });
+    expect(after3.players[3].isExposed).toBe(true);
+    const spentAfter3 = evidenceGridTotal(after2.evidenceGrid) - evidenceGridTotal(after3.evidenceGrid);
+    expect(spentAfter3).toBe(1); // third catch: cost 1, and stays at 1 for any later catch
   });
 });
 

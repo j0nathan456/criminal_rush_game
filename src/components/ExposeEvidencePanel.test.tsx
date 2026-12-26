@@ -22,7 +22,7 @@ function stateWith(players: Player[], over: Partial<GameState> = {}): GameState 
 }
 
 describe('<ExposeEvidencePanel />', () => {
-  it('submits immediately with no choices when every category has exactly one card', () => {
+  it('submits as soon as exactly `cost` cards are selected (first catch costs 3)', () => {
     const onSubmit = vi.fn();
     const viewer = mkPlayer({ id: 'p0', name: 'Ana', role: role('sheriff', 'CIVILIAN') });
     const target = mkPlayer({ id: 'p1', name: 'Ben', role: role('hitman', 'CRIMINAL') });
@@ -41,12 +41,19 @@ describe('<ExposeEvidencePanel />', () => {
         onCancel={() => {}}
       />,
     );
+
+    expect(screen.getByText('Expose Ben').closest('button')).toBeDisabled();
+    fireEvent.click(screen.getByText('Time card'));
+    fireEvent.click(screen.getByText('Means card'));
+    expect(screen.getByText('Expose Ben').closest('button')).toBeDisabled(); // only 2 of 3 picked
+    fireEvent.click(screen.getByText('Location card'));
     expect(screen.getByText('Expose Ben').closest('button')).not.toBeDisabled();
+
     fireEvent.click(screen.getByText('Expose Ben'));
-    expect(onSubmit).toHaveBeenCalledWith('p1', {});
+    expect(onSubmit).toHaveBeenCalledWith('p1', ['t1', 'm1', 'l1']);
   });
 
-  it('requires a choice for every category with more than one card, then submits it', () => {
+  it('lets the exposer pick cards from any category, and ignores further clicks past the cost', () => {
     const onSubmit = vi.fn();
     const viewer = mkPlayer({ id: 'p0', name: 'Ana', role: role('sheriff', 'CIVILIAN') });
     const target = mkPlayer({ id: 'p1', name: 'Ben', role: role('hitman', 'CRIMINAL') });
@@ -66,12 +73,12 @@ describe('<ExposeEvidencePanel />', () => {
       />,
     );
 
-    // Only TIME has a decision to make — MEANS/LOCATION/MOTIVE never show up.
-    expect(screen.queryByText('Means card')).not.toBeInTheDocument();
-    expect(screen.getByText('Expose Ben').closest('button')).toBeDisabled();
-
+    fireEvent.click(screen.getByText('Forensic Files'));
     fireEvent.click(screen.getByText('Security Footage'));
+    fireEvent.click(screen.getByText('Means card'));
+    // Already at cost (3) — a 4th click should be a no-op.
+    fireEvent.click(screen.getByText('Location card'));
     fireEvent.click(screen.getByText('Expose Ben'));
-    expect(onSubmit).toHaveBeenCalledWith('p1', { TIME: 't2' });
+    expect(onSubmit).toHaveBeenCalledWith('p1', ['t1', 't2', 'm1']);
   });
 });

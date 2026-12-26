@@ -72,14 +72,14 @@ describe('actionAvailability — Combat', () => {
 });
 
 describe('actionAvailability — Expose (SPECIAL_GOAL)', () => {
-  it('is disabled while the evidence grid is incomplete', () => {
+  it('is disabled while the grid does not hold enough Evidence yet', () => {
     const s = stateWith([
       mkPlayer({ id: 'p0', role: role('detective', 'CIVILIAN') }),
       mkPlayer({ id: 'p1', role: role('boss', 'CRIMINAL') }),
     ]);
     const goal = actionAvailability(s, 0).SPECIAL_GOAL;
     expect(goal?.enabled).toBe(false);
-    expect(goal?.reason).toMatch(/grid is not full/i);
+    expect(goal?.reason).toMatch(/needs 3 evidence/i);
   });
 
   it('is enabled with a full grid and an exposable Criminal', () => {

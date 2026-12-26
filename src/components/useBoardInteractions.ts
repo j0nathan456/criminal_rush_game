@@ -10,7 +10,7 @@ import { useState } from 'react';
 import type { GameState } from '../types/game';
 import type { AnyCard, EvidenceCategory } from '../types/cards';
 import type { GameAction, RoleAbilityPayload, PerkPayload, EventOptions, TradeItem } from '../engine';
-import { ACTIONABLE_PERKS, gameReducer } from '../engine';
+import { ACTIONABLE_PERKS, evidenceGridTotal, exposeCost, gameReducer } from '../engine';
 
 /**
  * Whether dispatching `action` right now would exhaust the draw pile and
@@ -239,9 +239,10 @@ export function useBoardInteractions(
     if (targeting === 'attack') {
       guardedDispatch({ type: 'ATTACK', targetId: playerId });
     } else if (targeting === 'expose') {
-      // A category with more than one card needs the exposer to choose which
-      // is spent — open that follow-up instead of dispatching blind.
-      const needsChoice = Object.values(state.evidenceGrid).some((slot) => slot.cards.length > 1);
+      // When the grid holds more Evidence than this Expose costs, the
+      // exposing Civilian picks which cards to spend — open that follow-up.
+      // Otherwise every card in the grid gets spent, so nothing to choose.
+      const needsChoice = evidenceGridTotal(state.evidenceGrid) > exposeCost(state);
       if (needsChoice) setExposeTargetId(playerId);
       else guardedDispatch({ type: 'EXPOSE', targetId: playerId });
     }
@@ -314,8 +315,8 @@ export function useBoardInteractions(
     onResolveShadyPress: (cardId: string, eventTargetId?: string, eventOptions?: EventOptions) =>
       guardedDispatch({ type: 'RESOLVE_SHADY_PRESS', cardId, eventTargetId, eventOptions }),
     onResolveManipulate: (cardId: string) => guardedDispatch({ type: 'RESOLVE_MANIPULATE', cardId }),
-    onSubmitExpose: (targetId, evidenceChoices) => {
-      guardedDispatch({ type: 'EXPOSE', targetId, evidenceChoices });
+    onSubmitExpose: (targetId, evidenceCardIds) => {
+      guardedDispatch({ type: 'EXPOSE', targetId, evidenceCardIds });
       setExposeTargetId(null);
     },
     onCancelExpose: () => setExposeTargetId(null),

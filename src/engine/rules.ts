@@ -32,9 +32,37 @@ export function actionsForTurn(player: Player): number {
   return ACTIONS_PER_TURN + mayorBonus;
 }
 
-/** True when every evidence category holds at least one card — required to Expose. */
-export function isGridComplete(grid: GameState['evidenceGrid']): boolean {
-  return (Object.keys(grid) as EvidenceCategory[]).every((c) => grid[c].cards.length > 0);
+/** Total Evidence cards sitting in the grid, across every category. */
+export function evidenceGridTotal(grid: GameState['evidenceGrid']): number {
+  return (Object.keys(grid) as EvidenceCategory[]).reduce((n, c) => n + grid[c].cards.length, 0);
+}
+
+/**
+ * Evidence cards an Expose costs: 3 for the first Criminal caught this game,
+ * 2 for the second, 1 for the third on — floors at 1 once more Criminals have
+ * been caught than the table covers. Makes Exposing progressively easier as
+ * Civilians close in, rather than a flat full-grid cost every time.
+ */
+const EXPOSE_COSTS = [3, 2, 1];
+
+/**
+ * How many Criminals have been exposed or captured so far. Expose only ever
+ * adds to this — capture flips isExposed off and isCaptured on, but nothing
+ * ever reverts a Criminal to "never caught" — so it doubles as "how many
+ * Exposes have already happened."
+ */
+function criminalsCaughtSoFar(state: GameState): number {
+  return state.players.filter((p) => p.team === 'CRIMINAL' && (p.isExposed || p.isCaptured)).length;
+}
+
+/** Evidence cards the next Expose costs — see EXPOSE_COSTS. */
+export function exposeCost(state: GameState): number {
+  return EXPOSE_COSTS[Math.min(criminalsCaughtSoFar(state), EXPOSE_COSTS.length - 1)];
+}
+
+/** True when the grid holds enough Evidence (any mix of categories) to Expose right now. */
+export function canExpose(state: GameState): boolean {
+  return evidenceGridTotal(state.evidenceGrid) >= exposeCost(state);
 }
 
 /**

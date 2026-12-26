@@ -5,6 +5,8 @@ import { EVIDENCE_ORDER, CATEGORY_META } from '../constants/theme';
 
 interface EvidenceGridProps {
   grid: Record<EvidenceCategory, EvidenceSlot>;
+  /** Evidence cards the next Expose costs (see exposeCost in rules.ts) — shrinks as more Criminals are caught. */
+  exposeCost: number;
   /** Fired when a civilian clicks a category to play evidence into it (any category, even an already-filled one). */
   onSlotClick?: (category: EvidenceCategory) => void;
 }
@@ -13,18 +15,19 @@ interface EvidenceGridProps {
  * The central Evidence Grid: four category slots and the engine of the Civilian
  * win condition, so it is styled to be the most prominent shared zone. A filled
  * slot lists every card played into it — more than one may pile up, since only
- * an Expose (or the Forger) removes one — and when all four hold at least one
- * card a Criminal can be Exposed. The header tracks progress (`X/4 collected`).
+ * an Expose (or the Forger) removes some — and once the grid holds at least
+ * `exposeCost` cards (any mix of categories) a Criminal can be Exposed. The
+ * header tracks progress (`X/cost collected`).
  */
-export function EvidenceGrid({ grid, onSlotClick }: EvidenceGridProps) {
-  const filledCount = EVIDENCE_ORDER.filter((cat) => grid[cat].cards.length > 0).length;
-  const complete = filledCount === EVIDENCE_ORDER.length;
+export function EvidenceGrid({ grid, exposeCost, onSlotClick }: EvidenceGridProps) {
+  const total = EVIDENCE_ORDER.reduce((n, cat) => n + grid[cat].cards.length, 0);
+  const ready = total >= exposeCost;
   // The grid is the Civilian win engine, so it carries the Civilian (blue)
   // accent — intensifying as they get close — and flips to amber once it's a
-  // complete, ready-to-Expose case.
-  const ring = complete
+  // ready-to-Expose case.
+  const ring = ready
     ? 'ring-amber/70 shadow-[0_0_24px_rgba(245,158,11,0.25)]'
-    : filledCount >= EVIDENCE_ORDER.length - 1
+    : total >= exposeCost - 1
       ? 'ring-civ/60 shadow-[0_0_18px_rgba(43,108,255,0.22)]'
       : 'ring-civ/25';
 
@@ -39,7 +42,7 @@ export function EvidenceGrid({ grid, onSlotClick }: EvidenceGridProps) {
     >
       <header className="panel-head">
         <h2 className="panel-title text-lg">🔍 Evidence Grid</h2>
-        {complete ? (
+        {ready ? (
           <motion.span
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -50,7 +53,7 @@ export function EvidenceGrid({ grid, onSlotClick }: EvidenceGridProps) {
           </motion.span>
         ) : (
           <span className="chip bg-civ/10 text-civ ring-1 ring-civ/30">
-            {filledCount}/{EVIDENCE_ORDER.length} evidence collected
+            {total}/{exposeCost} evidence collected
           </span>
         )}
       </header>

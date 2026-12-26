@@ -14,7 +14,8 @@ import {
   actionsForTurn,
   allCriminalsExposed,
   applyScore,
-  isGridComplete,
+  canExpose,
+  exposeCost,
   log,
   playerIndexById,
   updatePlayer,
@@ -42,7 +43,7 @@ export type GameAction =
   | { type: 'PURCHASE'; cardId: string }
   | { type: 'SELL'; cardId: string }
   | { type: 'EXPAND_NETWORK' }
-  | { type: 'EXPOSE'; targetId: string; evidenceChoices?: Partial<Record<EvidenceCategory, string>> }
+  | { type: 'EXPOSE'; targetId: string; evidenceCardIds?: string[] }
   | { type: 'ATTACK'; targetId: string }
   | { type: 'PLAY_POWER'; cardId: string; side: CombatSide; byPlayerId?: string; mirrorTargetCardId?: string }
   | { type: 'COMBAT_DISCARD_MONEY'; side: CombatSide; cardIds: string[] }
@@ -377,7 +378,7 @@ function gameReducerCore(state: GameState, action: GameAction, rng: Rng): GameSt
     case 'EXPAND_NETWORK':
       return expandNetwork(state, idx, player);
     case 'EXPOSE':
-      return expose(state, idx, player, action.targetId, action.evidenceChoices);
+      return expose(state, idx, player, action.targetId, action.evidenceCardIds);
     case 'ATTACK':
       return attack(state, idx, player, action.targetId, rng);
     case 'PLAY_POWER':
@@ -1475,11 +1476,11 @@ function expose(
   idx: number,
   player: Player,
   targetId: string,
-  evidenceChoices: Partial<Record<EvidenceCategory, string>> = {},
+  evidenceCardIds?: string[],
 ): GameState {
   if (player.team !== 'CIVILIAN') return log(state, 'Only Civilians can Expose.');
   if (player.actionsRemaining < 1) return log(state, `${player.name} has no actions left.`);
-  if (!isGridComplete(state.evidenceGrid)) return log(state, 'The Evidence grid is not complete.');
+  if (!canExpose(state)) return log(state, 'Not enough Evidence in the grid.');
 
   const targetIndex = playerIndexById(state, targetId);
   const target = state.players[targetIndex];
@@ -1490,17 +1491,28 @@ function expose(
     return log(state, `${target.name} is disguised and cannot be Exposed.`);
   }
 
-  // Spend exactly 1 card from each category — the exposer's choice when a
-  // category holds more than one; any others stay in the grid for next time.
+  // Spend `cost` cards from the grid — any mix of categories, the exposer's
+  // free choice (fewer each time a Criminal is caught; see exposeCost).
+  // Defaults to the oldest cards across the grid when no choice is given.
+  const cost = exposeCost(state);
   const categories = Object.keys(state.evidenceGrid) as EvidenceCategory[];
+  if (evidenceCardIds && evidenceCardIds.length !== cost) {
+    return log(state, `Choose exactly ${cost} Evidence card${cost === 1 ? '' : 's'} to spend.`);
+  }
+  const chosenIds =
+    evidenceCardIds ?? categories.flatMap((cat) => state.evidenceGrid[cat].cards).slice(0, cost).map((c) => c.id);
+
   let grid = state.evidenceGrid;
   const spent: ActionCard[] = [];
-  for (const cat of categories) {
-    const slot = grid[cat];
-    const chosenId = evidenceChoices[cat];
-    const card = slot.cards.find((c) => c.id === chosenId) ?? slot.cards[0];
+  for (const id of chosenIds) {
+    const cat = categories.find((c) => grid[c].cards.some((card) => card.id === id));
+    if (!cat) continue;
+    const card = grid[cat].cards.find((c) => c.id === id)!;
     spent.push(card);
-    grid = { ...grid, [cat]: { cards: slot.cards.filter((c) => c.id !== card.id) } };
+    grid = { ...grid, [cat]: { cards: grid[cat].cards.filter((c) => c.id !== id) } };
+  }
+  if (spent.length !== cost) {
+    return log(state, `Choose exactly ${cost} Evidence card${cost === 1 ? '' : 's'} to spend.`);
   }
 
   let s: GameState = { ...state, evidenceGrid: grid, discardPile: [...state.discardPile, ...spent] };
